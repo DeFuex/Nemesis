@@ -4,17 +4,13 @@ Nemesis watches a fight and designs the next encounter around it. A rough fight 
 
 The first game beside this loop is [Destination Empire](https://store.steampowered.com/app/4756640/Destination_Empire/). The designer does not take over that game. A small local service reads a compact summary of the last fight and returns one enemy definition: how tough it should be, which single habit it answers, and how the player can deal with that answer. The game keeps its own combat, spawning, and rewards. Nemesis only stamps the next encounter.
 
-## What a judge can check
-
-A judge should be able to see one real designer call, then see that call change the next fight. The summary sent out is small: how the player fought, and whether that fight went well or badly. The encounter that comes back is easier after a rough fight and harder after a clean one, with a single counter the player can read and play around. The game still runs if the service is down. Keys, generated creatures, and the game's own sprite generator stay out of this repository.
-
 ## What one encounter changes
 
 - **Toughness.** Heavy damage or low health produces a weaker encounter. A clean fight produces a tougher one.
 - **One counter.** If the player leaned on one kind of attack, the next encounter answers that habit and leaves another attack intact. A player is never left with no way to win.
 - **A readable tell.** The counter is something the player can see and play around, not a silent stat change.
 
-The opening encounter of a demo should stay easy, with no counter, so the first fight can show the creature itself.
+The first encounter stays easy, with no counter, so the fight itself can be read before the next one changes.
 
 ## What stays on your machine
 
@@ -31,7 +27,7 @@ API keys and generated creatures are local. They are not part of this repository
 
 Generated models, blends, and sprite sheets belong in `assets/creatures/`. That directory is ignored. A game can load a finished sprite sheet from that folder while a session is already running. The sheet does not have to be imported by the editor first.
 
-Destination Empire also has its own `sprite_generator.gd`. That script stays in the game project. It bakes the game's directional sheets, including the top gameplay view and the front view used in first person. It is part of the demo, and it is not published in this repository.
+Destination Empire keeps its own `sprite_generator.gd`. That script bakes the game's directional sheets, including the top gameplay view and the front view used in first person. It stays in the game project and is not part of this repository.
 
 ## Layout
 
