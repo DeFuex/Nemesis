@@ -17,7 +17,7 @@ const enemySchema = z.object({
   schema_version: z.literal(1),
   id: z.string().min(1).max(40),
   name: z.string().min(1).max(48),
-  archetype: z.literal("sporecap"),
+  archetype: z.string().min(1).max(40),
   design: z.object({
     observation: z.string().min(1).max(240),
     objective: z.string().min(1).max(240),
@@ -91,6 +91,7 @@ function mockEnemy(summary) {
   const player = summary && summary.player ? summary.player : {};
   const ranged = Number(player.ranged_ratio || 0);
   const dash = String(player.preferred_dash_direction || "");
+  const archetype = String((summary && summary.enemies && summary.enemies.archetype) || "enemy").slice(0, 40);
   const reflect = ranged >= 0.55 || dash.length === 0;
   const health = Number(player.health_ratio || 1);
   const damage = Number(player.fight_damage != null ? player.fight_damage : player.damage_received || 0);
@@ -108,9 +109,9 @@ function mockEnemy(summary) {
     : { id: "offset_volley", aim_lead: 0.9, cooldown: 6.0 };
   return {
     schema_version: 1,
-    id: tone + "_sporecap",
-    name: tone === "easier" ? "Easier Sporecap" : tone === "harder" ? "Harder Sporecap" : (reflect ? "The Mirrorcap" : "The Anticipator"),
-    archetype: "sporecap",
+    id: (tone + "_" + archetype).slice(0, 40),
+    name: tone === "easier" ? "Easier enemy" : tone === "harder" ? "Harder enemy" : (reflect ? "Reflecting enemy" : "Adapted enemy"),
+    archetype,
     design: {
       observation: reflect
         ? "The player is relying on ranged attacks and keeping distance."

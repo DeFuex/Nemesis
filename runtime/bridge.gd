@@ -1,13 +1,11 @@
 extends Node
-## Watches the Nemesis arena, asks the local service for a design, and stamps
-## the next Sporecap. Gameplay stays playable if the service is down.
+## Watches a fight, asks the local service for a design, and stamps the next
+## recognized enemy. Gameplay stays playable if the service is down.
 
 const SERVICE := "http://127.0.0.1:8787"
-const SERVICE_DIR := "/Users/thecurlydev/Documents/Games/Nemesis/service"
-const START_SH := "/Users/thecurlydev/Documents/Games/Nemesis/service/start.sh"
-const ENV_FILE := "/Users/thecurlydev/Documents/Games/Nemesis/service/.env"
 const MESHY_KEYS_URL := "https://www.meshy.ai/developers/keys"
 var root_dir := ""
+var scan_script: GDScript
 var variant_script: GDScript
 var arena: Node
 var director: Node
@@ -48,7 +46,8 @@ var _damage_at_design := 0.0
 func setup(runtime_root: String) -> void:
 	root_dir = runtime_root
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	variant_script = _load_script(runtime_root + "/games/destination_empire/sporecap_variant.gd")
+	scan_script = _load_script(runtime_root.path_join("enemy_scan.gd"))
+	variant_script = _load_script(runtime_root.path_join("enemy_variant.gd"))
 	http = HTTPRequest.new()
 	http.process_mode = Node.PROCESS_MODE_ALWAYS
 	http.timeout = 25.0
@@ -118,7 +117,7 @@ func _on_group_spawned(group: Node, _plan: Dictionary) -> void:
 		return
 	var adapted := 0
 	for enemy in group.get_live_members():
-		if enemy == null or not enemy.is_in_group("sporecaps"):
+		if not _is_enemy(enemy):
 			continue
 		var variant: Node = enemy.get_node_or_null("NemesisVariant")
 		if variant == null:
@@ -131,7 +130,7 @@ func _on_group_spawned(group: Node, _plan: Dictionary) -> void:
 		adapted += 1
 	if adapted > 0:
 		last_response["applied"] = pending.get("name", "variant")
-		print("Nemesis: difficulty adapted enemy loaded ", str(pending.get("name", "variant")), " on ", adapted, " sporecaps")
+		print("Nemesis: difficulty adapted enemy loaded ", str(pending.get("name", "variant")), " on ", adapted, " enemies")
 		_announce_adapted(pending)
 		pending = {}
 
@@ -173,8 +172,9 @@ func _on_design(result: int, code: int, _headers: PackedStringArray, body: Packe
 		merged_stats["health_multiplier"] = float(stats.get("health_multiplier", 1.0))
 		merged_stats["sword_multiplier"] = float(stats.get("sword_multiplier", 1.0))
 		merged["stats"] = merged_stats
-		merged["name"] = str(prepared.get("name", merged.get("name", "Adapted Sporecap")))
-		merged["id"] = str(enemy.get("id", prepared.get("id", "adapted_sporecap")))
+		merged["name"] = str(prepared.get("name", merged.get("name", "Adapted enemy")))
+		merged["id"] = str(enemy.get("id", prepared.get("id", "adapted_enemy")))
+		merged["archetype"] = str(prepared.get("archetype", enemy.get("archetype", "enemy")))
 		if float(merged_stats["sword_multiplier"]) < 0.99:
 			merged["abilities"] = prepared.get("abilities", [])
 		pending = merged
@@ -189,13 +189,13 @@ func _on_design(result: int, code: int, _headers: PackedStringArray, body: Packe
 func _showcase_enemy() -> Dictionary:
 	return {
 		"schema_version": 1,
-		"id": "showcase_sporecap",
-		"name": "Easier Sporecap",
-		"archetype": "sporecap",
+		"id": "showcase_enemy",
+		"name": "Easier enemy",
+		"archetype": _current_archetype(),
 		"showcase": true,
 		"design": {
 			"observation": "The opening wave is the easy showcase.",
-			"objective": "Let the player learn the Sporecap.",
+			"objective": "Let the player learn the enemy.",
 			"counterplay": "Step out of the orange circles, then shoot the cap.",
 		},
 		"stats": {"health_multiplier": 0.75},
@@ -225,17 +225,18 @@ func _difficulty_enemy(summary: Dictionary) -> Dictionary:
 		sword_multiplier = 0.75 if struggling else 0.55
 	elif ranged >= 0.55:
 		reflect = true
-	var name := "Adapted Sporecap"
-	var observation := "The last fight mixed sword and magic, so this cap only changes health."
+	var archetype := _current_archetype()
+	var name := "Adapted enemy"
+	var observation := "The last fight mixed attacks, so this enemy only changes health."
 	var objective := "Keep the same attack pattern."
 	var counterplay := "Either weapon still works."
 	if sword_multiplier < 0.99:
-		name = "Sword-Resistant Sporecap"
+		name = "Melee-resistant enemy"
 		observation = "The player leaned on the sword, so sword hits land lighter. Magic bullets stay full."
 		objective = "Make the sword a slow answer without taking the blaster away."
 		counterplay = "Use magic bullets, or accept that the sword takes more swings."
 	elif reflect:
-		name = "Reflecting Sporecap"
+		name = "Reflecting enemy"
 		observation = "The player leaned on magic bullets, so the cap turns shots back for a short glow."
 		objective = "Punish spraying the blaster, and leave the sword at full damage."
 		counterplay = "Stop shooting while the cap glows, then hit it with the sword during the recovery."
@@ -243,9 +244,9 @@ func _difficulty_enemy(summary: Dictionary) -> Dictionary:
 	var ability: Array = [{"id": "cap_reflect", "telegraph_duration": 0.8, "duration": 1.0, "recovery": 1.6, "cooldown": cooldown}] if reflect else [{"id": "offset_volley", "aim_lead": 0.9, "cooldown": 6.0}]
 	return {
 		"schema_version": 1,
-		"id": tone + "_sporecap",
+		"id": tone + "_" + archetype,
 		"name": name,
-		"archetype": "sporecap",
+		"archetype": archetype,
 		"design": {
 			"observation": observation,
 			"objective": objective,
@@ -265,7 +266,7 @@ func _use_local_mock(summary: Dictionary, reason: String) -> void:
 
 func _attach_asset(enemy: Dictionary) -> void:
 	var id := str(enemy.get("id", ""))
-	var folder := "/Users/thecurlydev/Documents/Games/Nemesis/assets/creatures/%s" % id
+	var folder := _creatures_dir().path_join(id)
 	var sprites := folder + "/sprites.png"
 	if not FileAccess.file_exists(sprites):
 		sprites = _newest_sheet()
@@ -276,7 +277,7 @@ func _attach_asset(enemy: Dictionary) -> void:
 	enemy["appearance"] = appearance
 
 func _valid(enemy: Dictionary) -> bool:
-	if str(enemy.get("archetype", "")) != "sporecap":
+	if str(enemy.get("archetype", "")).is_empty():
 		return false
 	var abilities = enemy.get("abilities", [])
 	if typeof(abilities) != TYPE_ARRAY or abilities.is_empty():
@@ -322,6 +323,9 @@ func _summary() -> Dictionary:
 			"phase": phase,
 			"adaptation_allowed": phase == "BUILD" and intensity < 61.0,
 		},
+		"enemies": {
+			"archetype": _current_archetype(),
+		},
 	}
 
 func _sample_hero() -> void:
@@ -348,7 +352,7 @@ func _on_sword_hit(_target, _position) -> void:
 	sword_hits += 1
 
 func _newest_sheet() -> String:
-	var root := "/Users/thecurlydev/Documents/Games/Nemesis/assets/creatures"
+	var root := _creatures_dir()
 	var folder := DirAccess.open(root)
 	if folder == null:
 		return ""
@@ -369,8 +373,7 @@ func _newest_sheet() -> String:
 	return best
 
 func _on_node_added(node: Node) -> void:
-	var script: Script = node.get_script()
-	if script and str(script.resource_path).ends_with("magic_bullet.gd"):
+	if _is_player_shot(node):
 		shots += 1
 
 func _build_panel() -> void:
@@ -404,7 +407,7 @@ func _refresh_panel() -> void:
 		shots,
 		damage,
 		source,
-		str(design.get("observation", "Fight the first Sporecap with the blaster.")),
+		str(design.get("observation", "Fight the first enemy.")),
 		str(enemy.get("name", "No adaptation yet")) + " — " + str(design.get("counterplay", "")),
 		asset_status if not asset_status.is_empty() else "Asset: idle",
 	]
@@ -450,9 +453,10 @@ func _build_startup() -> void:
 		_finish_startup()
 
 func _start_command_text() -> String:
-	if FileAccess.file_exists(START_SH):
-		return "nvm use 22\n%s" % START_SH
-	return "nvm use 22\ncd %s\nnpm start" % SERVICE_DIR
+	var start_sh := _service_dir().path_join("start.sh")
+	if FileAccess.file_exists(start_sh):
+		return "nvm use 22\n%s" % start_sh
+	return "nvm use 22\ncd %s\nnpm start" % _service_dir()
 
 func _check_health() -> void:
 	if health_http == null:
@@ -469,7 +473,7 @@ func _check_health() -> void:
 			startup_label.text = "The health check could not start (%s).\n\n%s" % [error_string(err), _service_down_text()]
 
 func _service_down_text() -> String:
-	return "The Nemesis service is not running on %s.\n\nStart it in a terminal with this exact command:\n%s\n\nThe service must be restarted after MESHY_API_KEY is added.\n\nThen press Check again. Continue still starts the fight with the existing Sporecap." % [
+	return "The Nemesis service is not running on %s.\n\nStart it in a terminal with this exact command:\n%s\n\nThe service must be restarted after MESHY_API_KEY is added.\n\nThen press Check again. Continue still starts the fight with the existing enemies." % [
 		SERVICE,
 		_start_command_text(),
 	]
@@ -477,7 +481,7 @@ func _service_down_text() -> String:
 func _meshy_missing_text() -> String:
 	return "Meshy key: missing.\nMeshy shows a key only once. Create a new key at %s.\nPut this line in %s:\nMESHY_API_KEY=...\nRestart the service, then press Check again. Keep the key in that file." % [
 		MESHY_KEYS_URL,
-		ENV_FILE,
+		_service_dir().path_join(".env"),
 	]
 
 func _on_health(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
@@ -511,7 +515,7 @@ func _on_health(result: int, code: int, _headers: PackedStringArray, body: Packe
 		lines += "\n\nPort 9876 is closed. Open Blender, press N, and start MCP for Blender if you want that addon listening. The game still generates through the local service."
 	if blender == "not found":
 		lines += "\n\nBlender was not found. Install Blender or set BLENDER_PATH in service/.env, then restart the service."
-	lines += "\n\nMeshy builds the model, Blender bakes the sprite sheet, and Godot swaps that sheet onto the live Sporecaps."
+	lines += "\n\nMeshy builds the model, Blender bakes the sprite sheet, and Godot swaps that sheet onto the live enemies."
 	startup_label.text = lines
 	_finish_startup()
 
@@ -548,7 +552,7 @@ func _begin_asset_request(enemy: Dictionary) -> void:
 	if err != OK:
 		asset_busy = false
 		polling_asset = ""
-		asset_status = "Asset: failed — could not start the request (%s). The violet Sporecap still plays." % error_string(err)
+		asset_status = "Asset: failed — could not start the request (%s). The existing enemy still plays." % error_string(err)
 		_flush_queued_asset()
 
 func _on_asset(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
@@ -558,19 +562,19 @@ func _on_asset(result: int, code: int, _headers: PackedStringArray, body: Packed
 		var parsed_error = JSON.parse_string(body.get_string_from_utf8())
 		if typeof(parsed_error) == TYPE_DICTIONARY and str(parsed_error.get("error", "")) != "":
 			detail = str(parsed_error.get("error"))
-		asset_status = "Asset: failed — %s. The violet Sporecap still plays." % detail
+		asset_status = "Asset: failed — %s. The existing enemy still plays." % detail
 		polling_asset = ""
 		_flush_queued_asset()
 		return
 	var parsed = JSON.parse_string(body.get_string_from_utf8())
 	if typeof(parsed) != TYPE_DICTIONARY:
-		asset_status = "Asset: failed — service returned unreadable asset data. The violet Sporecap still plays."
+		asset_status = "Asset: failed — service returned unreadable asset data. The existing enemy still plays."
 		polling_asset = ""
 		_flush_queued_asset()
 		return
 	var asset = parsed.get("asset", {})
 	if typeof(asset) != TYPE_DICTIONARY or asset.is_empty():
-		asset_status = "Asset: failed — service returned no asset data. The violet Sporecap still plays."
+		asset_status = "Asset: failed — service returned no asset data. The existing enemy still plays."
 		polling_asset = ""
 		_flush_queued_asset()
 		return
@@ -590,7 +594,7 @@ func _apply_asset(asset: Dictionary) -> void:
 		for variant in applied_variants:
 			if is_instance_valid(variant) and variant.has_method("load_generated_sprites") and not sprites.is_empty():
 				variant.load_generated_sprites(sprites)
-				print("Nemesis: LIVE sprite sheet swapped onto the current Sporecap ", sprites)
+				print("Nemesis: LIVE sprite sheet swapped onto the current enemy ", sprites)
 		polling_asset = ""
 		asset_status = "Asset: ready — %s" % (stage if not stage.is_empty() else "saved")
 		_flush_queued_asset()
@@ -598,12 +602,12 @@ func _apply_asset(asset: Dictionary) -> void:
 	if status == "blocked" or status == "failed":
 		if reason.is_empty():
 			reason = stage if not stage.is_empty() else status
-		asset_status = "Asset: %s — %s. The violet Sporecap still plays." % [status, reason]
+		asset_status = "Asset: %s — %s. The existing enemy still plays." % [status, reason]
 		polling_asset = ""
 		_flush_queued_asset()
 		return
 	if status.is_empty():
-		asset_status = "Asset: failed — service returned an asset with no status. The violet Sporecap still plays."
+		asset_status = "Asset: failed — service returned an asset with no status. The existing enemy still plays."
 		polling_asset = ""
 		_flush_queued_asset()
 		return
@@ -629,7 +633,7 @@ func _poll_asset() -> void:
 	var err := asset_http.request(SERVICE + "/v1/assets/" + polling_asset)
 	if err != OK:
 		asset_busy = false
-		asset_status = "Asset: failed — could not poll generation (%s). The violet Sporecap still plays." % error_string(err)
+		asset_status = "Asset: failed — could not poll generation (%s). The existing enemy still plays." % error_string(err)
 		polling_asset = ""
 		_flush_queued_asset()
 
@@ -671,12 +675,7 @@ func _announce_adapted(enemy: Dictionary) -> void:
 	elif multiplier > 1.02:
 		hint = "You were playing well, so this enemy has more health."
 	print("Nemesis: helper window — Difficulty adapted enemies loaded. ", hint)
-	HelperWindow.shared(self).show_message(
-		&"nemesis_adapted",
-		"DIFFICULTY ADAPTED",
-		"Enemies loaded. " + hint,
-		true
-	)
+	_show_host_message("DIFFICULTY ADAPTED", "Enemies loaded. " + hint)
 
 func _http_in_flight(client: HTTPRequest) -> bool:
 	if client == null:
@@ -686,6 +685,45 @@ func _http_in_flight(client: HTTPRequest) -> bool:
 			return true
 		_:
 			return false
+
+func _nemesis_root() -> String:
+	return root_dir.get_base_dir()
+
+func _service_dir() -> String:
+	return _nemesis_root().path_join("service")
+
+func _creatures_dir() -> String:
+	return _nemesis_root().path_join("assets/creatures")
+
+func _is_enemy(node: Node) -> bool:
+	if scan_script == null:
+		return false
+	return bool(scan_script.is_enemy(node, hero))
+
+func _current_archetype() -> String:
+	if scan_script == null or not is_instance_valid(arena):
+		return "enemy"
+	var enemies: Array = scan_script.collect(arena, hero)
+	if enemies.is_empty():
+		return "enemy"
+	return str(scan_script.archetype_of(enemies[0]))
+
+func _is_player_shot(node: Node) -> bool:
+	if node == null:
+		return false
+	for group_name in ["magic_bullets", "magic_bullet", "bullets", "projectiles", "player_shots"]:
+		if node.is_in_group(group_name):
+			return true
+	var text := str(node.name).to_lower()
+	var script: Script = node.get_script()
+	if script:
+		text += " " + str(script.resource_path).to_lower()
+	return "bullet" in text or "projectile" in text or "player_shot" in text
+
+func _show_host_message(title: String, body: String) -> void:
+	var helper := get_tree().root.find_child("HelperWindow", true, false)
+	if helper and helper.has_method("show_message"):
+		helper.show_message(&"nemesis_adapted", title, body, true)
 
 func _load_script(path: String) -> GDScript:
 	if not FileAccess.file_exists(path):

@@ -16,6 +16,9 @@ assert.equal(adaptationAllowed({ director: { intensity: 20, phase: "RELAX" } }),
 
 const bad = validateEnemy({ schema_version: 1, id: "x", name: "x", archetype: "goblin" });
 assert.equal(bad.ok, false);
+const other = validateEnemy(Object.assign({}, designed.enemy, { archetype: "goblin", id: "harder_goblin" }));
+assert.equal(other.ok, true);
+assert.equal(other.enemy.archetype, "goblin");
 
 const injected = validateEnemy(Object.assign({}, designed.enemy, {
   abilities: [{ id: "execute_gdscript", cooldown: 1 }],

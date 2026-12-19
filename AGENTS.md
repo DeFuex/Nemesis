@@ -2,7 +2,7 @@
 
 Nemesis is an encounter designer that sits beside a game. It watches one fight and returns one enemy definition for the next fight. The game keeps spawning, combat, and rewards. Nemesis does not add a second scheduler.
 
-The first host is Destination Empire. Another game adds its own bridge under `runtime/games/` and sends the same kind of fight summary.
+The first host is Destination Empire. Another game uses the same bridge and sends the same kind of fight summary. Recognize enemies from the live scene: group `enemies` or `nemesis_enemy`, metadata `nemesis_enemy`, or a keyword such as `enemy` in the node name or scene path. Do not treat a `.glb` or scene file as an enemy from its extension alone.
 
 ## Ownership
 
@@ -17,7 +17,7 @@ A design is one closed definition:
 - Toughness moves in a small range. A rough fight comes back easier. A clean fight comes back harder.
 - At most one counter. A sword-heavy fight softens sword damage and leaves magic bullets intact. A ranged-heavy fight reflects bullets for a short, visible window and leaves the sword intact. A mixed fight changes health only.
 - The counter has a tell, a cooldown, and a recovery. The player always has another way to win.
-- Allowed ability ids are `cap_reflect` and `offset_volley`. The archetype for this host is `sporecap`. Reject any other id, any second counter, and any definition the game cannot execute.
+- Allowed ability ids are `cap_reflect` and `offset_volley`. Archetype is the recognized enemy kind, not a fixed creature name. Reject any other ability id, any second counter, and any definition the game cannot execute.
 
 Dash direction may be recorded. It does not choose the counter.
 
@@ -40,7 +40,7 @@ Behaviour does not wait on art. Meshy and Blender may build a creature and a spr
 
 ```
 service/     local HTTP service: designs and optional creature jobs
-runtime/     game-side loader and the Destination Empire bridge
+runtime/     game-side loader, enemy scan, and bridge
 ```
 
 The host game loads `runtime/loader.gd` from this folder at play time. Do not move Nemesis into the game repo, and do not require a symlink. The host game's own sprite baker stays in that game.

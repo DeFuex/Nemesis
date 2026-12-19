@@ -1,7 +1,7 @@
 const SYSTEM = [
-  "You design one Destination Empire enemy variant.",
+  "You design one enemy variant for the host game.",
   "Return only JSON matching the schema.",
-  "Archetype must be sporecap.",
+  "Archetype must match the enemy archetype in the fight summary.",
   "Use only abilities cap_reflect or offset_volley.",
   "Every design needs an observation, an objective, and counterplay.",
   "Do not emit GDScript.",

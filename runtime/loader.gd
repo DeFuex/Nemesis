@@ -1,12 +1,16 @@
 extends Node
-## Loads the rest of Nemesis from this folder. Destination Empire compiles these
-## scripts at runtime, so they must not depend on res://addons/nemesis.
+## Loads the rest of Nemesis from this folder. The host game compiles these
+## scripts at runtime, so they must not depend on a path inside that game.
 
-const ROOT := "/Users/thecurlydev/Documents/Games/Nemesis/runtime"
+var root_dir := ""
 
-func boot(host: Node) -> void:
+func boot(host: Node, runtime_root: String = "") -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	var bridge_script := _load_script(ROOT + "/games/destination_empire/bridge.gd")
+	root_dir = runtime_root if not runtime_root.is_empty() else _discover_root()
+	if root_dir.is_empty():
+		push_error("Nemesis runtime folder was not found")
+		return
+	var bridge_script := _load_script(root_dir.path_join("bridge.gd"))
 	if bridge_script == null:
 		push_error("Nemesis bridge failed to load")
 		return
@@ -15,7 +19,17 @@ func boot(host: Node) -> void:
 	bridge.process_mode = Node.PROCESS_MODE_ALWAYS
 	host.add_child(bridge)
 	if bridge.has_method("setup"):
-		bridge.setup(ROOT)
+		bridge.setup(root_dir)
+
+func _discover_root() -> String:
+	var env := OS.get_environment("NEMESIS_ROOT").strip_edges()
+	if not env.is_empty():
+		return env.path_join("runtime") if not env.ends_with("runtime") else env
+	var project := ProjectSettings.globalize_path("res://").rstrip("/")
+	var sibling := project.get_base_dir().path_join("Nemesis/runtime")
+	if DirAccess.dir_exists_absolute(sibling):
+		return sibling
+	return ""
 
 func _load_script(path: String) -> GDScript:
 	if not FileAccess.file_exists(path):

@@ -1,11 +1,11 @@
 extends Node
-## Runtime mutation of one pooled Sporecap. Cleared when the enemy leaves the tree.
+## Runtime mutation of one pooled enemy. Cleared when the enemy leaves the tree.
 
 const REFLECT_RADIUS := 2.4
 const SEARCH_MAX_NODES := 1024
 const SEARCH_MAX_DEPTH := 10
 const TOWARD_CAP_DOT := 0.15
-const BULLET_GROUPS := ["magic_bullets", "magic_bullet"]
+const BULLET_GROUPS := ["magic_bullets", "magic_bullet", "bullets", "projectiles", "player_shots"]
 const BASE_TINT := Color(0.96, 1.0, 1.04)
 const VARIANT_TINT := Color(0.62, 0.38, 0.95)
 
@@ -88,7 +88,7 @@ func _apply_current_model_difficulty(health_multiplier: float) -> void:
 	elif health_multiplier > 1.02:
 		word = "harder"
 	_tint(BASE_TINT)
-	print("Nemesis: animated sporecap kept, difficulty ", word, " health x", health_multiplier)
+	print("Nemesis: existing enemy visual kept, difficulty ", word, " health x", health_multiplier)
 
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(cap) or cap.get("is_dead") == true:
@@ -222,7 +222,7 @@ func _try_reflect(node: Node) -> void:
 		return
 	if node.get("_is_returning") == true:
 		return
-	if not _is_magic_bullet(node):
+	if not _is_player_shot(node):
 		return
 	var bullet := node as Node3D
 	if not _is_near_cap(bullet):
@@ -242,11 +242,18 @@ func _try_reflect(node: Node) -> void:
 	if not _reflected_shots.has(bullet):
 		_reflected_shots.append(bullet)
 
-func _is_magic_bullet(node: Node) -> bool:
-	if str(node.get_meta("_pool_name", "")) == "magic_bullets":
+func _is_player_shot(node: Node) -> bool:
+	for group_name in BULLET_GROUPS:
+		if node.is_in_group(group_name):
+			return true
+	var pool_name := str(node.get_meta("_pool_name", "")).to_lower()
+	if "bullet" in pool_name or "projectile" in pool_name:
 		return true
+	var text := str(node.name).to_lower()
 	var script: Script = node.get_script()
-	return script != null and str(script.resource_path).ends_with("magic_bullet.gd")
+	if script:
+		text += " " + str(script.resource_path).to_lower()
+	return "bullet" in text or "projectile" in text or "player_shot" in text
 
 func _moving_toward_cap(bullet: Node3D) -> bool:
 	var heading: Vector3 = bullet.get("direction") if bullet.get("direction") is Vector3 else Vector3.ZERO
@@ -408,7 +415,7 @@ func _show_generated_visuals() -> void:
 	_set_sprite_presentation_hidden(false)
 	if is_instance_valid(_model):
 		_model.visible = false
-	print("Nemesis: live visual is the existing sporecap sprite sheet")
+	print("Nemesis: live visual is the existing enemy sprite sheet")
 
 func _show_generated_model() -> void:
 	_show_generated_visuals()
@@ -503,7 +510,13 @@ func _sprite_node() -> Node3D:
 func _cap_model() -> Node3D:
 	if not is_instance_valid(cap):
 		return null
-	return cap.get_node_or_null("SporecapModel") as Node3D
+	var named := cap.get_node_or_null("SporecapModel") as Node3D
+	if named:
+		return named
+	for child in cap.get_children():
+		if child is Node3D and str(child.name).to_lower().ends_with("model"):
+			return child
+	return null
 
 func _sprite_visible() -> bool:
 	var sprite := _sprite_node()
